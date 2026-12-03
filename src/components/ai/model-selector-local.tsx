@@ -113,15 +113,28 @@ export function ModelSelectorLocal({ type, endpoint, model, customModel, useCust
   const testConnection = async () => {
     setTestBusy(true)
     try {
-      const res = await fetch('/api/ai/models', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'test_local', endpoint, model: useCustom ? customModel : model }),
-      })
+      // Pakai diagnostic endpoint untuk info lebih detail
+      const modelId = useCustom ? customModel : model
+      const diagUrl = `/api/ai/diagnostic?type=${type}&endpoint=${encodeURIComponent(endpoint)}&model=${encodeURIComponent(modelId)}`
+      const res = await fetch(diagUrl)
       const data = await res.json()
-      setTestResult({ ok: data.ok, msg: data.ok ? `OK: ${data.content}` : data.msg })
-      if (data.ok) toast.success('Local AI connection OK')
-      else toast.error(data.msg ?? 'Test gagal')
+      if (data.ok) {
+        const chatStep = data.results?.find((r: any) => r.step?.includes('Test Chat'))
+        setTestResult({
+          ok: true,
+          msg: chatStep?.message ?? 'OK: Local AI connection successful',
+          steps: data.results,
+        })
+        toast.success('Local AI connection OK')
+      } else {
+        const failStep = data.results?.find((r: any) => r.status === 'fail')
+        setTestResult({
+          ok: false,
+          msg: failStep?.message ?? 'Connection failed',
+          steps: data.results,
+        })
+        toast.error(failStep?.message ?? 'Test gagal')
+      }
     } catch (e: any) {
       setTestResult({ ok: false, msg: e?.message ?? 'Unknown' })
       toast.error('Test gagal')
@@ -264,14 +277,37 @@ export function ModelSelectorLocal({ type, endpoint, model, customModel, useCust
 
         <Button onClick={testConnection} disabled={testBusy || !endpoint} size="sm" variant="default" className="w-full gap-1">
           {testBusy ? <RefreshCw className="size-3 animate-spin" /> : <Sparkles className="size-3" />}
-          Test Connection
+          Test Connection (Diagnostic)
         </Button>
         {testResult && (
           <div className={cn(
-            'rounded-md border p-2 text-xs',
-            testResult.ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500' : 'border-red-500/40 bg-red-500/10 text-red-500',
+            'rounded-md border p-3 text-xs space-y-2',
+            testResult.ok ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-red-500/40 bg-red-500/10',
           )}>
-            {testResult.msg.slice(0, 200)}
+            <div className={cn('font-medium', testResult.ok ? 'text-emerald-500' : 'text-red-500')}>
+              {testResult.ok ? '✓ Connection OK' : '✗ Connection Failed'}
+            </div>
+            {testResult.steps?.map((step: any, i: number) => (
+              <div key={i} className="flex items-start gap-2">
+                <span className={cn(
+                  'mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold',
+                  step.status === 'ok' ? 'bg-emerald-500 text-white' :
+                  step.status === 'fail' ? 'bg-red-500 text-white' :
+                  'bg-amber-500 text-white'
+                )}>
+                  {step.status === 'ok' ? '✓' : step.status === 'fail' ? '✗' : '?'}
+                </span>
+                <div>
+                  <div className="font-medium text-foreground">{step.step}</div>
+                  <div className="text-muted-foreground">{step.message}</div>
+                  {step.details?.hint && (
+                    <div className="mt-1 rounded bg-amber-500/10 p-1.5 text-[10px] text-amber-600 dark:text-amber-400">
+                      💡 {step.details.hint}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </CardContent>
