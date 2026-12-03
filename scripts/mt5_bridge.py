@@ -117,19 +117,28 @@ def ensure_mt5_running(cfg: dict) -> bool:
     try:
         out = subprocess.check_output(["tasklist", "/FI", "IMAGENAME eq terminal64.exe"], shell=True).decode()
         if "terminal64.exe" in out:
-            print("[INFO] MT5 sudah running.")
+            print("[OK] MT5 sudah running.")
             return True
+        print("[INFO] MT5 belum running. Mencoba auto-launch...")
     except Exception as e:
         print(f"[WARN] Tidak dapat memeriksa tasklist: {e}")
     # Launch
     path = cfg.get("mt5_path", "")
-    if not path or not os.path.exists(path):
-        print(f"[ERROR] Path MT5 tidak ditemukan: {path}")
+    if not path:
+        print("[WARN] MT5_PATH belum di-set di .env. Silakan launch MT5 manual.")
+        return False
+    if not os.path.exists(path):
+        print(f"[WARN] Path MT5 tidak ditemukan: {path}")
+        print("[INFO] Silakan launch MT5 manual, lalu jalankan script ini lagi.")
         return False
     print(f"[INFO] Launching MT5: {path}")
-    subprocess.Popen([path])
-    time.sleep(8)
-    return True
+    try:
+        subprocess.Popen([path])
+        time.sleep(8)
+        return True
+    except Exception as e:
+        print(f"[ERROR] Gagal launch MT5: {e}")
+        return False
 
 
 def connect_mt5(cfg: dict) -> bool:
@@ -559,8 +568,9 @@ def main():
     print("=" * 60)
     print("FINEX Forex Trading Platform — Python 3.14 MT5 Bridge")
     print("=" * 60)
+    print()
 
-    # 1. Auto-launch MT5
+    # 1. Auto-launch MT5 (jika belum running)
     if sys.platform == "win32":
         ensure_mt5_running(CONFIG)
 
@@ -568,35 +578,76 @@ def main():
     connected = connect_mt5(CONFIG)
     if not connected:
         print("[WARN] MT5 tidak terhubung. Lanjut dalam mode simulation.")
+        print("[INFO] Untuk koneksi real: pastikan MT5 running + .env terisi MT5_LOGIN, MT5_PASSWORD, MT5_SERVER")
+    print()
 
-    # 3. Display summary
+    # 3. Display account summary
     if connected and mt5 is not None:
         info = mt5.account_info()
-        print(f"\n[Account] #{info.login} | equity ${info.equity} | balance ${info.balance}")
-        print(f"[Leverage] 1:{info.leverage} | margin ${info.margin} | free ${info.margin_free}")
+        print(f"[Account]  #{info.login}")
+        print(f"  Balance:  ${info.balance:.2f}")
+        print(f"  Equity:   ${info.equity:.2f}")
+        print(f"  Margin:   ${info.margin:.2f}")
+        print(f"  Free:     ${info.margin_free:.2f}")
+        print(f"  Leverage: 1:{info.leverage}")
+        print(f"  Server:   {CONFIG.get('mt5_server', 'N/A')}")
+        print(f"  Currency: {info.currency}")
+    print()
 
-    # 4. Demo loop: print ticks every 5s
-    print("\n[INFO] Streaming tick every 5s. Ctrl+C untuk berhenti.\n")
+    # 4. Display trading session info
+    now = datetime.now()
+    allowed = is_trading_allowed(CONFIG, now)
+    weekend = is_weekend(now)
+    session = CONFIG.get('trading_session', 'all')
+    print(f"[Schedule] Session: {session} | Trading: {'ACTIVE' if allowed else 'PAUSE'}{' (Weekend)' if weekend else ''}")
+    print(f"  Time:     {now.strftime('%A, %d %b %Y %H:%M:%S')}")
+    print(f"  Window:   {CONFIG.get('trading_start', '08:00')} - {CONFIG.get('trading_end', '23:30')} WIB")
+    if weekend and CONFIG.get('block_weekend', True):
+        print("  Note:     Weekend diblokir (Sabtu/Minggu)")
+    print()
+
+    # 5. Display symbols being monitored
+    print(f"[Symbols] Monitoring: {', '.join(CONFIG['symbols'])}")
+    print()
+
+    # 6. Streaming tick loop
+    print("[INFO] Streaming tick every 5s. Ctrl+C untuk berhenti.")
+    print("-" * 60)
     try:
         while True:
             now = datetime.now()
             allowed = is_trading_allowed(CONFIG, now)
-            status = "ACTIVE" if allowed else f"PAUSE (Sabtu/Minggu)" if is_weekend(now) else "PAUSE (out of hours)"
-            print(f"[{now.strftime('%H:%M:%S')}] Trading: {status}")
+            ts = now.strftime('%H:%M:%S')
+            status_icon = "🟢" if allowed else "🔴"
+            print(f"\n[{ts}] {status_icon} Trading: {'ACTIVE' if allowed else 'PAUSE'}")
             if connected and mt5 is not None:
                 ticks = fetch_ticks(CONFIG["symbols"])
+                if not ticks:
+                    print("  (no ticks received)")
                 for t in ticks:
                     spread_pips = (t.ask - t.bid) / PIP_SIZE.get(t.symbol, 0.0001)
-                    print(f"  {t.symbol:8s}  bid={t.bid:.{t.digits}f}  ask={t.ask:.{t.digits}f}  spread={spread_pips:.1f} pip")
+                    spread_warn = " ⚠️" if spread_pips > 5 else ""
+                    print(f"  {t.symbol:8s}  bid={t.bid:.{t.digits}f}  ask={t.ask:.{t.digits}f}  spread={spread_pips:.1f} pip{spread_warn}")
+                # Tampilkan posisi terbuka (jika ada)
+                positions = mt5.positions_get()
+                if positions:
+                    print(f"  Open positions: {len(positions)}")
+                    for pos in positions:
+                        direction = "BUY" if pos.type == mt5.POSITION_TYPE_BUY else "SELL"
+                        profit = pos.profit
+                        profit_str = f"+${profit:.2f}" if profit >= 0 else f"-${abs(profit):.2f}"
+                        print(f"    #{pos.ticket} {direction} {pos.volume} {pos.symbol} @ {pos.price_open} | P&L: {profit_str}")
             else:
                 print("  (mode simulation — MT5 belum terhubung)")
             time.sleep(5)
     except KeyboardInterrupt:
-        print("\n[INFO] Stopping...")
+        print("\n" + "=" * 60)
+        print("[INFO] Stopping...")
     finally:
         if mt5 is not None:
             mt5.shutdown()
-        print("[OK] Shutdown selesai.")
+            print("[OK] MT5 connection closed.")
+        print("[OK] Shutdown selesai. Sampai jumpa!")
 
 
 if __name__ == "__main__":
