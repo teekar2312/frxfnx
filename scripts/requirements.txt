@@ -23,9 +23,9 @@ openai>=1.0.0  # alternative untuk Groq OpenAI-compatible endpoint
 requests>=2.31.0
 python-dotenv>=1.0.0
 
-# Realtime (jika ingin bridge via WebSocket)
-websocket-client>=1.7.0
+# Realtime — Socket.IO server (WAJIB untuk Python bridge)
 python-socketio>=5.13.0
+eventlet>=0.36.0  # async server untuk Socket.IO (lebih stabil dari wsgiref)
 
 # Data & visualization
 pandas>=2.2.0
