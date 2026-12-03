@@ -5,33 +5,37 @@
 #   .\.venv\Scripts\Activate.ps1
 #   pip install -r scripts/requirements.txt
 #
-# Catatan: MetaTrader5 lib hanya tersedia di Windows.
+# Catatan: MetaTrader5 lib hanya tersedia di Windows (bukan Linux/Mac).
+# Jika di Linux/Mac, install tanpa MetaTrader5:
+#   pip install -r scripts/requirements-linux.txt
+# Atau comment baris MetaTrader5 di bawah.
 
-# MetaTrader 5 (Windows only)
-MetaTrader5==5.0.45
+# MetaTrader 5 (Windows ONLY — tidak tersedia di Linux/Mac)
+# Versi terbaru: 5.0.6231 (cek di https://pypi.org/project/MetaTrader5/)
+MetaTrader5>=5.0.5488
 
 # AI Providers
-groq==0.20.0
-ollama==0.4.4
-openai==1.75.0  # alternative untuk Groq OpenAI-compatible endpoint
+groq>=0.20.0
+ollama>=0.4.4
+openai>=1.0.0  # alternative untuk Groq OpenAI-compatible endpoint
 
 # News API
-requests==2.32.3
-python-dotenv==1.1.0
+requests>=2.31.0
+python-dotenv>=1.0.0
 
 # Realtime (jika ingin bridge via WebSocket)
-websocket-client==1.8.0
-python-socketio==5.13.0
+websocket-client>=1.7.0
+python-socketio>=5.13.0
 
 # Data & visualization
-pandas==2.3.0
-numpy==2.2.0
-matplotlib==3.10.0
+pandas>=2.2.0
+numpy>=2.2.0
+matplotlib>=3.9.0
 
 # ML/AI (opsional untuk custom model lokal)
-scikit-learn==1.7.0
-joblib==1.5.0
+scikit-learn>=1.5.0
+joblib>=1.4.0
 
 # Utilities
-tabulate==0.9.0
-rich==14.0.0
+tabulate>=0.9.0
+rich>=13.0.0

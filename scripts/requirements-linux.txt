@@ -1,0 +1,33 @@
+# FINEX Forex Trading Platform — requirements-linux.txt
+#
+# Untuk Linux/Mac (tanpa MetaTrader5, yang hanya Windows-only)
+#   pip install -r scripts/requirements-linux.txt
+#
+# Catatan: Tanpa MetaTrader5, Python bridge jalan dalam mode simulation.
+# Untuk koneksi real MT5, jalankan di Windows 11 dengan requirements.txt.
+
+# AI Providers
+groq>=0.20.0
+ollama>=0.4.4
+openai>=1.0.0
+
+# News API
+requests>=2.31.0
+python-dotenv>=1.0.0
+
+# Realtime
+websocket-client>=1.7.0
+python-socketio>=5.13.0
+
+# Data & visualization
+pandas>=2.2.0
+numpy>=2.2.0
+matplotlib>=3.9.0
+
+# ML/AI
+scikit-learn>=1.5.0
+joblib>=1.4.0
+
+# Utilities
+tabulate>=0.9.0
+rich>=13.0.0
