@@ -53,18 +53,26 @@ function ensureSockets(): Socket | null {
   })
   mt5Socket.on('positions:update', (ps: Position[]) => useMarketStore.getState().setPositions(ps))
   mt5Socket.on('mt5:launch:result', (r: any) => {
-    // Result dari Python bridge (real MT5 launch)
     console.log('[mt5-socket] Launch result:', r)
   })
   mt5Socket.on('log', (l: LogEntry) => useMarketStore.getState().addLog(l))
 
-  // Trading results dari Python bridge
-  mt5Socket.on('trade:open:result', (r: any) => { /* handled by promise */ })
-  mt5Socket.on('trade:close:result', (r: any) => { /* handled by promise */ })
-  mt5Socket.on('trade:modify:result', (r: any) => { /* handled by promise */ })
-  mt5Socket.on('trade:flatten:result', (r: any) => { /* handled by promise */ })
-  mt5Socket.on('pending:place:result', (r: any) => { /* handled by promise */ })
-  mt5Socket.on('pending:cancel:result', (r: any) => { /* handled by promise */ })
+  // Pending orders dari Python bridge (real MT5 pending orders)
+  mt5Socket.on('pending:orders:update', (p: PendingOrder[]) => useExtMarketStore.getState().setPendingOrders(p))
+  mt5Socket.on('pending:filled', ({ pendingTicket }: { pendingTicket: number; positionTicket: number }) => {
+    const cur = useExtMarketStore.getState().pendingOrders
+    useExtMarketStore.getState().setPendingOrders(cur.filter((p) => p.ticket !== pendingTicket))
+  })
+
+  // Trading results dari Python bridge (dipakai oleh emitMt5 promise)
+  mt5Socket.on('trade:open:result', (r: any) => { /* handled by emitMt5 */ })
+  mt5Socket.on('trade:close:result', (r: any) => { /* handled by emitMt5 */ })
+  mt5Socket.on('trade:modify:result', (r: any) => { /* handled by emitMt5 */ })
+  mt5Socket.on('trade:partial:result', (r: any) => { /* handled by emitMt5 */ })
+  mt5Socket.on('trade:reverse:result', (r: any) => { /* handled by emitMt5 */ })
+  mt5Socket.on('trade:flatten:result', (r: any) => { /* handled by emitMt5 */ })
+  mt5Socket.on('pending:place:result', (r: any) => { /* handled by emitMt5 */ })
+  mt5Socket.on('pending:cancel:result', (r: any) => { /* handled by emitMt5 */ })
 
   // --- Aux Socket (port 3005 — Node bridge, non-trading) ---
   auxSocket = io('/?XTransformPort=3005', {
@@ -92,12 +100,6 @@ function ensureSockets(): Socket | null {
   auxSocket.on('news:snapshot', (n: NewsEvent[]) => useMarketStore.getState().setNews(n))
   auxSocket.on('news:update', (n: NewsEvent) => useMarketStore.getState().upsertNews(n))
   auxSocket.on('log', (l: LogEntry) => useMarketStore.getState().addLog(l))
-  auxSocket.on('pending:orders:update', (p: PendingOrder[]) => useExtMarketStore.getState().setPendingOrders(p))
-  auxSocket.on('pending:filled', ({ pendingTicket }: { pendingTicket: number; positionTicket: number }) => {
-    const cur = useExtMarketStore.getState().pendingOrders
-    useExtMarketStore.getState().setPendingOrders(cur.filter((p) => p.ticket !== pendingTicket))
-  })
-  auxSocket.on('history:trades', (t: TradeHistory[]) => useExtMarketStore.getState().setTradeHistory(t))
   auxSocket.on('alerts:rules', (a: AlertRule[]) => useExtMarketStore.getState().setAlertRules(a))
   auxSocket.on('alerts:list', (e: AlertEvent[]) => useExtMarketStore.getState().setAlertEvents(e))
   auxSocket.on('alert:event', (e: AlertEvent) => {
@@ -166,6 +168,10 @@ export function useMt5Socket() {
       emitMt5('trade:close', { ticket }),
     modifyTrade: (ticket: number, sl?: number, tp?: number) =>
       emitMt5('trade:modify', { ticket, sl, tp }),
+    partialClose: (ticket: number, fraction: number) =>
+      emitMt5('trade:partial', { ticket, fraction }),
+    reversePosition: (ticket: number) =>
+      emitMt5('trade:reverse', { ticket }),
     flattenAll: () =>
       emitMt5('trade:flatten'),
     placePendingOrder: (p: any) =>

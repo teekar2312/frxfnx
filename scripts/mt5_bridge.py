@@ -556,6 +556,88 @@ def handle_flatten(sid, data=None):
                 closed += 1
     sio.emit("trade:flatten:result", {"closed": closed}, to=sid)
 
+@sio.on("trade:partial")
+def handle_partial(sid, data):
+    """Partial close — tutup sebagian posisi."""
+    if not mt5_connected or mt5 is None:
+        sio.emit("trade:partial:result", {"ok": False, "msg": "MT5 belum terhubung"}, to=sid)
+        return
+    ticket = data.get("ticket")
+    fraction = data.get("fraction", 0.5)
+    if not ticket or fraction <= 0 or fraction >= 1:
+        sio.emit("trade:partial:result", {"ok": False, "msg": "Invalid ticket/fraction"}, to=sid)
+        return
+    positions = mt5.positions_get(ticket=ticket)
+    if not positions:
+        sio.emit("trade:partial:result", {"ok": False, "msg": "Posisi tidak ditemukan"}, to=sid)
+        return
+    p = positions[0]
+    close_lots = round(p.volume * fraction, 2)
+    if close_lots < 0.01 or close_lots >= p.volume:
+        sio.emit("trade:partial:result", {"ok": False, "msg": "Lot tutup invalid"}, to=sid)
+        return
+    sym = p.symbol
+    tick = mt5.symbol_info_tick(sym)
+    info = mt5.symbol_info(sym)
+    if not tick or not info:
+        sio.emit("trade:partial:result", {"ok": False, "msg": "Tick tidak tersedia"}, to=sid)
+        return
+    side = "SELL" if p.type == mt5.POSITION_TYPE_BUY else "BUY"
+    price = tick.bid if side == "SELL" else tick.ask
+    order_type = mt5.ORDER_TYPE_SELL if side == "SELL" else mt5.ORDER_TYPE_BUY
+    request = {
+        "action": mt5.TRADE_ACTION_DEAL,
+        "symbol": sym,
+        "volume": float(close_lots),
+        "type": order_type,
+        "position": ticket,
+        "price": price,
+        "deviation": 20,
+        "magic": p.magic,
+        "comment": f"partial {fraction*100:.0f}%",
+        "type_time": mt5.ORDER_TIME_GTC,
+        "type_filling": mt5.ORDER_FILLING_IOC,
+    }
+    result = mt5.order_send(request)
+    if result is None or result.retcode != mt5.TRADE_RETCODE_DONE:
+        sio.emit("trade:partial:result", {"ok": False, "msg": f"partial failed: {result.retcode if result else 'None'}"}, to=sid)
+        return
+    log_event("info", "trading", f"PARTIAL CLOSE #{ticket} {fraction*100:.0f}% P&L={p.profit}", {"ticket": ticket, "fraction": fraction})
+    sio.emit("trade:partial:result", {"ok": True, "remainingLots": float(p.volume - close_lots)}, to=sid)
+
+@sio.on("trade:reverse")
+def handle_reverse(sid, data):
+    """Reverse posisi — close + open opposite."""
+    if not mt5_connected or mt5 is None:
+        sio.emit("trade:reverse:result", {"ok": False, "msg": "MT5 belum terhubung"}, to=sid)
+        return
+    ticket = data.get("ticket")
+    if not ticket:
+        sio.emit("trade:reverse:result", {"ok": False, "msg": "Ticket required"}, to=sid)
+        return
+    positions = mt5.positions_get(ticket=ticket)
+    if not positions:
+        sio.emit("trade:reverse:result", {"ok": False, "msg": "Posisi tidak ditemukan"}, to=sid)
+        return
+    p = positions[0]
+    # Close existing
+    r = close_position(ticket)
+    if not r.get("ok"):
+        sio.emit("trade:reverse:result", {"ok": False, "msg": f"Close failed: {r.get('msg')}"}, to=sid)
+        return
+    # Open opposite
+    display_sym = None
+    for s in CONFIG["symbols"]:
+        if s.replace("/", "") == p.symbol:
+            display_sym = s
+            break
+    if not display_sym:
+        sio.emit("trade:reverse:result", {"ok": True, "msg": "Closed but cannot reopen (symbol not found)"}, to=sid)
+        return
+    new_side = "SELL" if p.type == mt5.POSITION_TYPE_BUY else "BUY"
+    r2 = open_market(display_sym, new_side, float(p.volume))
+    sio.emit("trade:reverse:result", {"ok": r2.get("ok", False), "ticket": r2.get("ticket")}, to=sid)
+
 # ============================================================
 # MAIN
 # ============================================================
