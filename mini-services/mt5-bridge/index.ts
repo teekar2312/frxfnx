@@ -1,16 +1,16 @@
-// FINEX Forex Trading Platform — Node Bridge v3.0 (Thin Proxy)
+// FINEX Forex Trading Platform — Node Bridge v3.0 (Non-Trading Features)
 //
-// Trading commands (open, close, modify, pending) → forwarded ke Python bridge
-// Non-trading features (alerts, drawings, copytrade, journal) → in-memory
-// Socket.IO server on port 3004
+// Port 3005 — non-trading features (alerts, drawings, copytrade, journal, news)
+// Port 3004 — Python bridge (real MT5 connection)
 //
-// Python bridge (scripts/mt5_bridge.py) adalah REAL MT5 connection.
-// Node bridge ini hanya proxy + non-trading features.
+// Frontend connect ke:
+//   - Port 3004 (Python bridge) untuk: mt5:status, price:tick, positions, trade:open/close, pending
+//   - Port 3005 (Node bridge) untuk: alerts, drawings, copytrade, journal, news, autotrade
 
 import { createServer } from 'http'
 import { Server } from 'socket.io'
 
-const PORT = 3004
+const PORT = 3005
 
 // ============================================================
 // NON-TRADING STATE (in-memory, tidak ada mock trading)
@@ -208,9 +208,9 @@ io.on('connection', (socket) => {
 })
 
 httpServer.listen(PORT, () => {
-  console.log(`FINEX Node Bridge v3.0 (Thin Proxy) on port ${PORT}`)
-  console.log('Trading: forwarded to Python bridge (real MT5)')
-  console.log('Non-trading features: alerts, drawings, copytrade, journal (in-memory)')
+  console.log(`FINEX Node Bridge v3.0 (Non-Trading) on port ${PORT}`)
+  console.log('Python bridge (port 3004) handles: MT5, trading, prices, positions')
+  console.log('Node bridge (port 3005) handles: alerts, drawings, copytrade, journal, news')
 })
 
 // Graceful shutdown
