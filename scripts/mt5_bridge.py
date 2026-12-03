@@ -48,38 +48,47 @@ except ImportError:
     requests = None  # type: ignore
 
 # ============================================================
-# CONFIG
+# CONFIG — load dari .env file (python-dotenv)
 # ============================================================
 
+# Load .env file jika ada (di cwd atau parent)
+try:
+    from dotenv import load_dotenv
+    load_dotenv()  # load dari .env di current directory
+except ImportError:
+    pass  # python-dotenv belum install — pakai os.getenv saja (env dari OS)
+
 CONFIG: dict = {
-    # MT5 broker (FINEX Indonesia)
-    "mt5_path": r"C:\Program Files\FINEX Indonesia\MetaTrader 5\terminal64.exe",
-    "mt5_login": 0,            # isi dengan nomor akun (int)
-    "mt5_password": "",        # isi password
-    "mt5_server": "FINEX-Live",
+    # MT5 broker (FINEX Indonesia) — dari .env
+    "mt5_path": os.getenv("MT5_PATH", r"C:\Program Files\FINEX Indonesia\MetaTrader 5\terminal64.exe"),
+    "mt5_login": int(os.getenv("MT5_LOGIN", "0") or "0"),  # nomor akun (int)
+    "mt5_password": os.getenv("MT5_PASSWORD", ""),
+    "mt5_server": os.getenv("MT5_SERVER", "FINEX-Live"),
+    "mt5_auto_launch": os.getenv("MT5_AUTO_LAUNCH", "true").lower() in ("true", "1", "yes"),
 
     # Symbols yang dipantau
-    "symbols": ["XAU/USD", "EUR/USD", "GBP/USD", "USD/JPY"],
+    "symbols": os.getenv("MT5_SYMBOLS", "XAU/USD,EUR/USD,GBP/USD,USD/JPY").split(","),
 
-    # Jadwal trading (Senin-Jumat, 08:00-23:30 WIB)
-    "trading_start": "08:00",
-    "trading_end": "23:30",
-    "block_weekend": True,
+    # Jadwal trading (Senin-Jumat)
+    "trading_start": os.getenv("TRADING_START", "08:00"),
+    "trading_end": os.getenv("TRADING_END", "23:30"),
+    "block_weekend": os.getenv("BLOCK_WEEKEND", "true").lower() in ("true", "1", "yes"),
+    "trading_session": os.getenv("TRADING_SESSION", "all"),  # all|sydney|tokyo|london|newyork|overlap_sydney_tokyo|overlap_london_ny
 
     # Risk defaults (scalper)
-    "risk_per_trade_pct": 0.5,
-    "daily_stop_pct": 3.0,
-    "weekly_stop_pct": 5.0,
-    "max_leverage_ratio": 5.0,
-    "max_margin_usage_pct": 30.0,
-    "rr_min": 1.5,
+    "risk_per_trade_pct": float(os.getenv("RISK_PER_TRADE_PCT", "0.5")),
+    "daily_stop_pct": float(os.getenv("DAILY_STOP_PCT", "3.0")),
+    "weekly_stop_pct": float(os.getenv("WEEKLY_STOP_PCT", "5.0")),
+    "max_leverage_ratio": float(os.getenv("MAX_LEVERAGE_RATIO", "5.0")),
+    "max_margin_usage_pct": float(os.getenv("MAX_MARGIN_USAGE_PCT", "30.0")),
+    "rr_min": float(os.getenv("RR_MIN", "1.5")),
 
     # AI providers
     "groq_api_key": os.getenv("GROQ_API_KEY", ""),
-    "groq_model": "llama-3.3-70b-versatile",
-    "local_ai_endpoint": "http://127.0.0.1:11434/api/generate",
-    "local_ai_model": "llama3.1:8b",
-    "ai_provider": "groq",  # 'groq' | 'local'
+    "groq_model": os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
+    "local_ai_endpoint": os.getenv("LOCAL_AI_ENDPOINT", "http://127.0.0.1:11434/api/generate"),
+    "local_ai_model": os.getenv("LOCAL_AI_MODEL", "llama3.1:8b"),
+    "ai_provider": os.getenv("AI_PROVIDER", "groq"),
 
     # Tiingo
     "tiingo_api_key": os.getenv("TIINGO_API_KEY", ""),

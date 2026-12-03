@@ -61,7 +61,9 @@ export function OrderTicket() {
       return
     }
     setBusy(true)
-    const r: any = await openTrade({ symbol: activeSymbol, side: s, lots, sl: undefined, tp: undefined, isAuto: false })
+    // Hitung SL/TP dalam harga (bukan pips) sebelum kirim ke backend
+    const { sl, tp } = computeSlTp()
+    const r: any = await openTrade({ symbol: activeSymbol, side: s, lots, sl, tp, isAuto: false })
     setBusy(false)
     if (r?.ok) {
       toast.success(`${s} ${lots} lot ${activeSymbol} berhasil (ticket #${r.ticket})`)
