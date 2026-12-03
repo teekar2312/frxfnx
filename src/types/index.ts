@@ -40,6 +40,12 @@ export interface Position {
   bid?: number
   ask?: number
   profit?: number
+  durationMs?: number
+  pnlPips?: number
+  partialClosed?: boolean
+  originalLots?: number
+  trailingStopPips?: number
+  trailingActivated?: boolean
 }
 
 export interface Mt5Status {

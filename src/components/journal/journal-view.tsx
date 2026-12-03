@@ -34,7 +34,6 @@ export function JournalView() {
           </DialogTrigger>
           <AddJournalDialog onSubmit={(e) => {
             addJournalEntry(e)
-            useExtMarketStore.getState().addJournalEntry(e)
             setOpen(false)
             toast.success('Journal entry ditambahkan')
           }} />

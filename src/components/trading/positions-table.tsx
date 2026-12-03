@@ -152,7 +152,7 @@ export function PositionsTable() {
                               className="h-7 text-xs"
                               onClick={async () => {
                                 const r: any = await partialClose(p.ticket, 0.5)
-                                if (r?.ok) toast.success(`Partial close 50%, P&L ${r.profit?.toFixed(2)}`)
+                                if (r?.ok) toast.success(`Partial close 50% — sisa ${r.remainingLots?.toFixed(2)} lot`)
                               }}
                               title="Partial close 50%"
                             >

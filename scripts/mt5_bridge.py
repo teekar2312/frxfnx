@@ -192,15 +192,28 @@ def get_mt5_status():
     return dict(mt5_account)
 
 # ============================================================
-# TRADING SCHEDULE
+# TRADING SCHEDULE (WIB timezone-aware)
 # ============================================================
 
+try:
+    from datetime import timezone, timedelta
+    WIB = timezone(timedelta(hours=7))
+except ImportError:
+    WIB = None
+
+def get_wib_now():
+    """Return current time in WIB (UTC+7)."""
+    if WIB:
+        return datetime.now(WIB)
+    # Fallback: pakai local time (asumsi server di WIB)
+    return datetime.now()
+
 def is_weekend(now=None):
-    now = now or datetime.now()
+    now = now or get_wib_now()
     return now.weekday() >= 5
 
 def is_trading_allowed(now=None):
-    now = now or datetime.now()
+    now = now or get_wib_now()
     if CONFIG.get("block_weekend", True) and is_weekend(now):
         return False
     session = current_session
@@ -468,6 +481,37 @@ def account_thread():
                 sio.emit("mt5:status", get_mt5_status())
         time.sleep(5)
 
+def pending_orders_thread():
+    """Emit real pending orders dari MT5 setiap 2 detik."""
+    while True:
+        if mt5_connected and mt5 is not None:
+            orders = mt5.orders_get()
+            if orders:
+                pending = []
+                for o in orders:
+                    display_sym = o.symbol
+                    for s in CONFIG["symbols"]:
+                        if s.replace("/", "") == o.symbol:
+                            display_sym = s
+                            break
+                    order_type = "BUY_STOP" if o.type == mt5.ORDER_TYPE_BUY_STOP else \
+                                 "SELL_STOP" if o.type == mt5.ORDER_TYPE_SELL_STOP else \
+                                 "BUY_LIMIT" if o.type == mt5.ORDER_TYPE_BUY_LIMIT else \
+                                 "SELL_LIMIT"
+                    pending.append({
+                        "ticket": o.ticket, "symbol": display_sym,
+                        "orderType": order_type, "lots": float(o.volume_current),
+                        "triggerPrice": float(o.price_open),
+                        "sl": float(o.sl) if o.sl else None,
+                        "tp": float(o.tp) if o.tp else None,
+                        "status": "pending", "isAuto": False,
+                        "createdAt": datetime.fromtimestamp(o.time_setup).isoformat(),
+                    })
+                sio.emit("pending:orders:update", pending)
+            else:
+                sio.emit("pending:orders:update", [])
+        time.sleep(2)
+
 # ============================================================
 # SOCKET.IO HANDLERS
 # ============================================================
@@ -540,6 +584,40 @@ def handle_session(sid, data):
     if session in SESSION_DEFS:
         current_session = session
         log_event("info", "scheduler", f"Trading session: {session}")
+
+@sio.on("history:trades:get")
+def handle_history(sid, data):
+    """Ambil trade history dari MT5 (deals yang sudah close)."""
+    if not mt5_connected or mt5 is None:
+        sio.emit("history:trades", [], to=sid)
+        return
+    limit = data.get("limit", 50) if data else 50
+    from_date = datetime.now() - timedelta(days=30)
+    deals = mt5.history_deals_get(from_date, datetime.now())
+    if not deals:
+        sio.emit("history:trades", [], to=sid)
+        return
+    trades = []
+    for d in deals[-limit:]:
+        if d.entry == mt5.DEAL_ENTRY_OUT:
+            display_sym = d.symbol
+            for s in CONFIG["symbols"]:
+                if s.replace("/", "") == d.symbol:
+                    display_sym = s
+                    break
+            side = "BUY" if d.type == mt5.DEAL_TYPE_BUY else "SELL"
+            pip = PIP_SIZE.get(display_sym, 0.0001)
+            pnl_pips = round(d.profit / (d.volume * PIP_VALUE_PER_LOT.get(display_sym, 10)), 1) if d.volume else 0
+            trades.append({
+                "ticket": d.position_id, "symbol": display_sym, "side": side,
+                "lots": float(d.volume), "openPrice": float(d.price), "closePrice": float(d.price),
+                "openTime": datetime.fromtimestamp(d.time).isoformat(),
+                "closeTime": datetime.fromtimestamp(d.time).isoformat(),
+                "profit": float(d.profit), "pnlPips": pnl_pips,
+                "isAuto": False, "closeReason": "manual",
+                "durationMs": 0,
+            })
+    sio.emit("history:trades", trades, to=sid)
 
 @sio.on("trade:flatten")
 def handle_flatten(sid, data=None):
@@ -663,6 +741,7 @@ def main():
     threading.Thread(target=tick_thread, daemon=True).start()
     threading.Thread(target=positions_thread, daemon=True).start()
     threading.Thread(target=account_thread, daemon=True).start()
+    threading.Thread(target=pending_orders_thread, daemon=True).start()
 
     # 4. Display info
     if mt5_connected and mt5 is not None:

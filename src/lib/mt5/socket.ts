@@ -64,6 +64,9 @@ function ensureSockets(): Socket | null {
     useExtMarketStore.getState().setPendingOrders(cur.filter((p) => p.ticket !== pendingTicket))
   })
 
+  // Trade history dari Python bridge (real MT5 deals)
+  mt5Socket.on('history:trades', (t: TradeHistory[]) => useExtMarketStore.getState().setTradeHistory(t))
+
   // Trading results dari Python bridge (dipakai oleh emitMt5 promise)
   mt5Socket.on('trade:open:result', (r: any) => { /* handled by emitMt5 */ })
   mt5Socket.on('trade:close:result', (r: any) => { /* handled by emitMt5 */ })
@@ -205,7 +208,9 @@ export function useMt5Socket() {
     clearDrawings: (symbol?: string) => emitAux('drawing:clear', { symbol }),
     addCopySub: (sub: CopyTradeSub) => emitAux('copytrade:add', sub),
     deleteCopySub: (id: string) => emitAux('copytrade:delete', { id }),
-    getTradeHistory: (limit?: number) => emitAux('history:trades:get', { limit }),
+    getTradeHistory: (limit?: number) => {
+      if (mt5Socket?.connected) mt5Socket.emit('history:trades:get', { limit })
+    },
     addJournalEntry: (entry: JournalEntry) => emitAux('journal:add', entry),
     runBacktest: (cfg: any) =>
       new Promise((resolve) => {

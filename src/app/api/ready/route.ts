@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { PrismaClient } from '@prisma/client'
+import { getConfig } from '@/lib/config/env'
 
 // GET /api/ready
 // Readiness probe — apakah aplikasi siap menerima traffic?

@@ -32,7 +32,7 @@ const DEFAULT_HOTKEYS = [
 export function useHotkeys(handler: HotkeyHandler) {
   const activeSymbol = useUIStore((s) => s.activeSymbol)
   const mt5 = useMarketStore((s) => s.mt5)
-  const { openTrade, closeTrade, modifyTrade } = useMt5Socket()
+  const { openTrade, closeTrade, partialClose, reversePosition, flattenAll } = useMt5Socket()
   const positions = useMarketStore((s) => s.positions)
   const settings = useUIStore((s) => s.settings)
 
@@ -63,23 +63,29 @@ export function useHotkeys(handler: HotkeyHandler) {
         }
         case 'partial_close_50': {
           const last = positions[0]
-          if (last) modifyTrade(last.ticket, undefined, undefined)
+          if (last) {
+            partialClose(last.ticket, 0.5).then((r: any) => {
+              if (r?.ok) toast.success(`F3: Partial close 50% — sisa ${r.remainingLots?.toFixed(2)} lot`)
+              else toast.error(r?.msg ?? 'Partial close gagal')
+            })
+          }
           break
         }
         case 'reverse_position': {
           const last = positions[0]
           if (last) {
-            closeTrade(last.ticket).then(() => {
-              openTrade({ symbol: last.symbol, side: last.side === 'BUY' ? 'SELL' : 'BUY', lots: last.lots })
-              toast.success('F4: Position reversed')
+            reversePosition(last.ticket).then((r: any) => {
+              if (r?.ok) toast.success(`F4: Position reversed (new ticket #${r.ticket})`)
+              else toast.error(r?.msg ?? 'Reverse gagal')
             })
           }
           break
         }
         case 'flatten_all':
         case 'close_all': {
-          handler.onCloseAll?.()
-          toast.info(`${hk.key}: Close all positions`)
+          flattenAll().then((r: any) => {
+            toast.info(`${hk.key}: ${r?.closed ?? 0} posisi ditutup`)
+          })
           break
         }
         case 'open_settings':
